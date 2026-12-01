@@ -3,7 +3,7 @@
 use regex::Regex;
 use scraper::{Html, Selector};
 use serde_json::Value;
-use web2epub_core::{ChapterUrl, EpubMetaInfo, WebParser};
+use web2epub_core::{ChapterUrl, EpubMetaInfo, VolumeMeta, WebParser};
 
 /// RoyalRoadParser: handles royalroad.com and royalroadl.com.
 #[derive(Debug, Clone, Default)]
@@ -11,7 +11,10 @@ pub struct RoyalRoadParser {}
 
 impl RoyalRoadParser {
     /// Parse the chapter list from the page's `window.chapters = [...]` JSON blob.
-    fn chapters_from_window_chapters(html: &str, base_url: &str) -> Result<Vec<ChapterUrl>, String> {
+    fn chapters_from_window_chapters(
+        html: &str,
+        base_url: &str,
+    ) -> Result<Vec<ChapterUrl>, String> {
         let re_res = Regex::new(r#"window\.chapters\s*=\s*(\[[\s\S]*?\]);"#);
         if re_res.is_err() {
             return Ok(Vec::new());
@@ -63,12 +66,15 @@ impl RoyalRoadParser {
                     let full_url = url.unwrap_or(format!(
                         "{}{}",
                         fiction_path,
-                        format!("/chapter/{}/{}", id.unwrap_or("0".to_string()), slug.unwrap_or("x".to_string()))
+                        format!(
+                            "/chapter/{}/{}",
+                            id.unwrap_or("0".to_string()),
+                            slug.unwrap_or("x".to_string())
+                        )
                     ));
                     chapters.push(ChapterUrl {
                         source_url: full_url,
                         title: title,
-                        new_arc: false,
                     });
                 }
             }
@@ -79,7 +85,10 @@ impl RoyalRoadParser {
 
 impl WebParser for RoyalRoadParser {
     fn supported_hosts(&self) -> Vec<String> {
-        vec![String::from("royalroad.com"), String::from("royalroadl.com")]
+        vec![
+            String::from("royalroad.com"),
+            String::from("royalroadl.com"),
+        ]
     }
 
     fn get_chapter_urls(&self, html: &str, base_url: &str) -> Result<Vec<ChapterUrl>, String> {
@@ -102,7 +111,6 @@ impl WebParser for RoyalRoadParser {
                     links.push(ChapterUrl {
                         source_url: href.unwrap().to_string(),
                         title: text.trim().to_string(),
-                        new_arc: false,
                     });
                 }
             }
@@ -158,7 +166,8 @@ impl WebParser for RoyalRoadParser {
 
     fn find_cover_url(&self, html: &str) -> Option<String> {
         let doc = Html::parse_document(html);
-        let meta_img_sel = Selector::parse("meta[property='og:image'], meta[name='twitter:image']").unwrap();
+        let meta_img_sel =
+            Selector::parse("meta[property='og:image'], meta[name='twitter:image']").unwrap();
         for node in doc.select(&meta_img_sel) {
             let content = node.attr("content");
             if content.is_some() {
@@ -181,6 +190,13 @@ impl WebParser for RoyalRoadParser {
             }
         }
         None
+    }
+
+    fn get_volumes(&self, _html: &str) -> Vec<VolumeMeta> {
+        // RoyalRoad's window.chapters JSON doesn't currently expose volume structure,
+        // so default to no explicit volumes. Providers that know their volume layout
+        // can parse it and return VolumeMeta entries with chapter indices.
+        Vec::new()
     }
 
     fn content_to_xhtml(&self, html: &str) -> String {

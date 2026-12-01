@@ -15,15 +15,51 @@ pub struct RetryPolicy {
 fn retry_policy_for_status(status: i32) -> RetryPolicy {
     let delays = vec![120, 60, 30, 15];
     match status {
-        403 => RetryPolicy { delays: vec![1], prompt_user: true, status },
-        429 => RetryPolicy { delays, prompt_user: true, status },
-        445 => RetryPolicy { delays, prompt_user: false, status },
-        509 => RetryPolicy { delays, prompt_user: true, status },
-        500 => RetryPolicy { delays, prompt_user: false, status },
-        502 | 503 | 504 | 520 | 522 => RetryPolicy { delays, prompt_user: true, status },
-        524 => RetryPolicy { delays: vec![1], prompt_user: true, status },
-        999 => RetryPolicy { delays, prompt_user: false, status },
-        _ => RetryPolicy { delays: vec![], prompt_user: false, status },
+        403 => RetryPolicy {
+            delays: vec![1],
+            prompt_user: true,
+            status,
+        },
+        429 => RetryPolicy {
+            delays,
+            prompt_user: true,
+            status,
+        },
+        445 => RetryPolicy {
+            delays,
+            prompt_user: false,
+            status,
+        },
+        509 => RetryPolicy {
+            delays,
+            prompt_user: true,
+            status,
+        },
+        500 => RetryPolicy {
+            delays,
+            prompt_user: false,
+            status,
+        },
+        502 | 503 | 504 | 520 | 522 => RetryPolicy {
+            delays,
+            prompt_user: true,
+            status,
+        },
+        524 => RetryPolicy {
+            delays: vec![1],
+            prompt_user: true,
+            status,
+        },
+        999 => RetryPolicy {
+            delays,
+            prompt_user: false,
+            status,
+        },
+        _ => RetryPolicy {
+            delays: vec![],
+            prompt_user: false,
+            status,
+        },
     }
 }
 
@@ -46,10 +82,15 @@ impl HttpClient {
 
     /// Fetch text from URL with status-code retry logic.
     pub async fn fetch_text(&self, url: &str) -> Result<String, String> {
-        self.fetch_text_with_retries(url, retry_policy_for_status(0)).await
+        self.fetch_text_with_retries(url, retry_policy_for_status(0))
+            .await
     }
 
-    async fn fetch_text_with_retries(&self, url: &str, _policy: RetryPolicy) -> Result<String, String> {
+    async fn fetch_text_with_retries(
+        &self,
+        url: &str,
+        _policy: RetryPolicy,
+    ) -> Result<String, String> {
         let mut attempt = 0;
         loop {
             match self.client.get(url).send().await {

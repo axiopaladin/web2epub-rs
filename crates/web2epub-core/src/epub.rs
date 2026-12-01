@@ -77,15 +77,52 @@ pub fn build_epub(
     }
 
     let mut chapter_index = 1usize;
-    for chapter in chapters {
-        let filename = format!("chapter_{:04}.xhtml", chapter_index);
-        chapter_index += 1;
-        if let Err(e) = epub.add_content(
-            EpubContent::new(&filename, chapter.html.as_bytes())
-                .title(&chapter.title)
-                .reftype(ReferenceType::Text),
-        ) {
-            return Err(e.to_string());
+    if meta.volumes.is_empty() {
+        for chapter in chapters {
+            let filename = format!("chapter_{:04}.xhtml", chapter_index);
+            chapter_index += 1;
+            if let Err(e) = epub.add_content(
+                EpubContent::new(&filename, chapter.html.as_bytes())
+                    .title(&chapter.title)
+                    .reftype(ReferenceType::Text),
+            ) {
+                return Err(e.to_string());
+            }
+        }
+    } else {
+        // Insert a volume separator before the first chapter of each volume.
+        let mut next_volume = 0usize;
+        for (ch_idx, chapter) in chapters.iter().enumerate() {
+            if next_volume < meta.volumes.len()
+                && !meta.volumes[next_volume].indices.is_empty()
+                && meta.volumes[next_volume].indices[0] == ch_idx
+            {
+                let vol = &meta.volumes[next_volume];
+                let vol_xhtml = format!(
+                    r#"<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>Volume {}</title></head><body><h1>{}</h1></body></html>"#,
+                    vol.index + 1,
+                    vol.title
+                );
+                let vol_filename = format!("volume_{:04}.xhtml", chapter_index);
+                chapter_index += 1;
+                if let Err(e) = epub.add_content(
+                    EpubContent::new(&vol_filename, vol_xhtml.as_bytes())
+                        .title(&format!("Volume {}: {}", vol.index + 1, vol.title))
+                        .reftype(ReferenceType::Text),
+                ) {
+                    return Err(e.to_string());
+                }
+                next_volume += 1;
+            }
+            let filename = format!("chapter_{:04}.xhtml", chapter_index);
+            chapter_index += 1;
+            if let Err(e) = epub.add_content(
+                EpubContent::new(&filename, chapter.html.as_bytes())
+                    .title(&chapter.title)
+                    .reftype(ReferenceType::Text),
+            ) {
+                return Err(e.to_string());
+            }
         }
     }
 

@@ -30,15 +30,32 @@ pub trait WebParser {
     fn find_content(&self, html: &str) -> Result<String, String>;
     fn preprocess(&self, html: &str) -> String;
     fn extract_meta(&self, html: &str, base_url: &str) -> EpubMetaInfo;
+    fn get_volumes(&self, html: &str) -> Vec<VolumeMeta>;
     fn find_cover_url(&self, html: &str) -> Option<String>;
     fn content_to_xhtml(&self, html: &str) -> String;
 }
 ```
 
+### Volume Grouping
+
+Long-running web novels often span multiple arcs or volumes. Sources that know their volume
+structure can expose it via `get_volumes()`, returning `VolumeMeta` entries (with chapter `indices`)
+and a `completed: Option<bool>` flag (completed/in-progress, or `None` for unknown). Providers that
+don't expose volumes simply return an empty vector and the whole series is treated as a single
+volume.
+
+`ChapterUrl` is intentionally minimal (`source_url`, `title`). Volume grouping is tracked at the
+higher level via `VolumeMeta`, and `EpubMetaInfo` carries `volumes: Vec<VolumeMeta>` and
+`completed: Option<bool>`.
+
 ## Usage
 
 ```sh
+# Default mode: download and convert a single URL to a single EPUB
 cargo run --bin web2epub-cli -- -u "https://royalroad.com/fiction/123" -o output.epub
+
+# One EPUB per volume (requires the source to expose volumes)
+cargo run --bin web2epub-cli -- -u "https://royalroad.com/fiction/123" --export-mode split
 ```
 
 A self-contained binary (for `cargo install`) will be developed later.
