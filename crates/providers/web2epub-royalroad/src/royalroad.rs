@@ -229,6 +229,15 @@ impl WebParser for RoyalRoadParser {
     fn extract_meta(&self, html: &str, _base_url: &str) -> EpubMetaInfo {
         let mut meta = EpubMetaInfo::default();
         let doc = Html::parse_document(html);
+        // Title detection
+        let title_sel = Selector::parse("div.fic-header div.col h1").unwrap();
+        for node in doc.select(&title_sel) {
+            let text: String = node.text().collect();
+            if !text.trim().is_empty() {
+                meta.title = text.trim().to_string();
+                break;
+            }
+        }
         // Author: meta[property='books:author'] or div.fic-header a[href^='/profile/']
         let author_sel = Selector::parse("meta[property='books:author']").unwrap();
         for node in doc.select(&author_sel) {

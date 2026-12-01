@@ -20,6 +20,7 @@ async fn main() {
     let mut url = String::new();
     let mut output = "output.epub".to_string();
     let mut export_mode = String::from("single");
+    let mut has_output = false;
     let argv: Vec<String> = std::env::args().collect();
     let mut i = 1;
     while i < argv.len() {
@@ -34,6 +35,7 @@ async fn main() {
                 if i + 1 < argv.len() {
                     i += 1;
                     output = argv[i].clone();
+                    has_output = true;
                 }
             }
             "--export-mode" => {
@@ -88,6 +90,16 @@ async fn main() {
     println!("Cover: {}", cover_url.unwrap_or("none".to_string()));
     println!("Volumes: {}", meta.volumes.len());
 
+    let base_title = sanitize_filename(&meta.title);
+    let base_name = if base_title.is_empty() {
+        "web2epub".to_string()
+    } else {
+        base_title
+    };
+    if !has_output {
+        output = format!("{}.epub", base_name);
+    }
+
     let cover_img: Option<Vec<u8>> = None;
     let cover_img_clone = cover_img.clone();
 
@@ -97,9 +109,10 @@ async fn main() {
         for vol in &meta.volumes {
             let vol_idx = vol.index;
             let vol_filename = format!(
-                "{}_vol_{:02}.epub",
-                sanitize_filename(&meta.title),
-                vol_idx + 1
+                "{}_vol_{:02}_{}.epub",
+                base_name,
+                vol_idx + 1,
+                sanitize_filename(&vol.title)
             );
             let vol_chapter_urls: Vec<ChapterUrl> = vol
                 .indices
@@ -140,10 +153,12 @@ async fn main() {
                     });
                 }
                 let vol_path: std::path::PathBuf = std::path::PathBuf::from(vol_filename.clone());
-                build_epub(&meta_clone, &vol_chapters, cover_for_vol.clone(), &vol_path).map_err(|e| {
-                    eprintln!("EPUB build failed for volume {}: {e}", vol_idx + 1);
-                    std::process::exit(1);
-                });
+                build_epub(&meta_clone, &vol_chapters, cover_for_vol.clone(), &vol_path).map_err(
+                    |e| {
+                        eprintln!("EPUB build failed for volume {}: {e}", vol_idx + 1);
+                        std::process::exit(1);
+                    },
+                );
                 println!("Wrote {}", vol_filename);
             });
             tasks.push(task);
