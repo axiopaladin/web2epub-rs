@@ -88,6 +88,75 @@ impl RoyalRoadParser {
         }
         Ok(chapters)
     }
+
+    /// Parse the volume list from the page's `window.volumes = [...]` JSON blob.
+    /// Returns (id, title, cover, order) tuples sorted by order.
+    fn volumes_from_window_volumes(html: &str) -> Vec<(String, String, String, usize)> {
+        let re_res = Regex::new(r#"window\.volumes\s*=\s*(\[[\s\S]*?\]);"#);
+        if re_res.is_err() {
+            return Vec::new();
+        }
+        let re = re_res.unwrap();
+        let m = re.find(html);
+        if m.is_none() {
+            return Vec::new();
+        }
+        let full = m.unwrap().as_str();
+        let start_idx = full.find('[').unwrap_or(0);
+        let end_idx = full.rfind(']').unwrap_or(full.len() - 1);
+        let json_str = &full[start_idx..=end_idx];
+        let parsed = match serde_json::from_str::<Value>(json_str) {
+            Ok(v) => v,
+            Err(_) => return Vec::new(),
+        };
+        let mut vols: Vec<(String, String, String, usize)> = Vec::new();
+        if let Some(arr) = parsed.as_array() {
+            for item in arr {
+                if let Some(obj) = item.as_object() {
+                    let mut id: String = String::new();
+                    let mut title: String = String::new();
+                    let mut cover: String = String::new();
+                    let mut order: usize = 0;
+                    for (k, v) in obj.iter() {
+                        match k.as_str() {
+                            "id" => {
+                                if v.is_u64() {
+                                    id = v.as_u64().map(|n| n.to_string()).unwrap_or_default();
+                                } else {
+                                    id = v.as_str().unwrap_or("").to_string();
+                                }
+                            }
+                            "title" => title = v.as_str().unwrap_or("").to_string(),
+                            "cover" => cover = v.as_str().unwrap_or("").to_string(),
+                            "order" => {
+                                if v.is_u64() {
+                                    order = v.as_u64().unwrap_or(0) as usize;
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                    vols.push((id, title, cover, order));
+                }
+            }
+        }
+        vols.sort_by_key(|v| v.3);
+        vols
+    }
+
+    /// Extract volume-id from each chapter row in reading order.
+    fn chapter_volume_ids(html: &str) -> Vec<String> {
+        let doc = Html::parse_document(html);
+        let tr_sel = Selector::parse("tr.chapter-row[data-volume-id]").unwrap();
+        let mut ids: Vec<String> = Vec::new();
+        for node in doc.select(&tr_sel) {
+            let vid = node.attr("data-volume-id");
+            if vid.is_some() {
+                ids.push(vid.unwrap().to_string());
+            }
+        }
+        ids
+    }
 }
 
 impl WebParser for RoyalRoadParser {
@@ -210,11 +279,37 @@ impl WebParser for RoyalRoadParser {
         None
     }
 
-    fn get_volumes(&self, _html: &str) -> Vec<VolumeMeta> {
-        // RoyalRoad's window.chapters JSON doesn't currently expose volume structure,
-        // so default to no explicit volumes. Providers that know their volume layout
-        // can parse it and return VolumeMeta entries with chapter indices.
-        Vec::new()
+    fn get_volumes(&self, html: &str) -> Vec<VolumeMeta> {
+        let vol_jsons = RoyalRoadParser::volumes_from_window_volumes(html);
+        if vol_jsons.is_empty() {
+            return Vec::new();
+        }
+        let chapter_vids = RoyalRoadParser::chapter_volume_ids(html);
+        let mut volumes: Vec<VolumeMeta> = Vec::new();
+        for (i, v) in vol_jsons.iter().enumerate() {
+            let vid = v.0.clone();
+            let mut indices: Vec<usize> = Vec::new();
+            for (ch_idx, row_vid) in chapter_vids.iter().enumerate() {
+                if *row_vid == vid {
+                    indices.push(ch_idx);
+                }
+            }
+            if indices.is_empty() {
+                continue;
+            }
+            volumes.push(VolumeMeta {
+                title: v.1.clone(),
+                index: i,
+                indices: indices,
+                completed: None,
+                cover_url: if v.2.is_empty() {
+                    None
+                } else {
+                    Some(v.2.clone())
+                },
+            });
+        }
+        volumes
     }
 
     fn content_to_xhtml(&self, html: &str) -> String {
