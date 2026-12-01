@@ -60,6 +60,19 @@ cargo run --bin web2epub-cli -- -u "https://royalroad.com/fiction/123" --export-
 
 A self-contained binary (for `cargo install`) will be developed later.
 
+### ⚠️ Disclaimer ⚠️
+
+This tool bypasses Cloudflare anti-bot/anti-scraping protections via the
+[ghostwire](https://github.com/nacht-org/ghostwire) crate. Those protections are in place for a good
+reason, as malicious scrapers steal content and illegally redistribute it. We use it here because
+this tool is intended for **personal use only**, simply moving your eyeballs in time from the source
+to your e-reader or other offline device.
+
+Please use this power responsibly. Only fetch content you have permission to read, do not spam sites
+with excessive queries, and do not redistribute your downloaded epubs.
+
+**You are responsible for your own usage of this tool and what it produces.**
+
 ## Development
 
 Compile with `cargo build`; there are no other dependencies, as it's pure Rust all the way down.
@@ -67,7 +80,7 @@ Compile with `cargo build`; there are no other dependencies, as it's pure Rust a
 ### Major Dependencies
 
 - **epub-builder**: EPUB (v2/v3) assembly
+- **ghostwire**: HTTP client handling Cloudflare anti-bot challenges (IUAM, JS orchestration, Turnstile)
 - **htmd**: HTML-to-markdown/XHTML conversion
-- **reqwest** (rustls-tls): HTTP client with status-code retry logic
 - **scraper**: HTML parsing and CSS-selector based extraction
 - **serde_json**: JSON parsing for `window.chapters` metadata

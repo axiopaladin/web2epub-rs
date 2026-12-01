@@ -58,10 +58,11 @@ async fn main() {
         std::process::exit(1);
     }
 
-    let http = HttpClient::new();
+    let mut http = HttpClient::new();
     let parser = RoyalRoadParser::default();
 
-    // Fetch the fiction root page to get chapter list + metadata
+    // Fetch the fiction root page to get chapter list + metadata.
+    // ghostwire handles Cloudflare anti-bot challenges automatically.
     let html_str = match http.fetch_text(&url).await {
         Ok(text) => text,
         Err(e) => {

@@ -24,7 +24,6 @@ pub fn build_epub(
     let meta_pairs: Vec<(&str, String)> = vec![
         ("author", meta.author.clone()),
         ("title", meta.title.clone()),
-        ("language", meta.language.clone()),
     ];
     for (k, v) in meta_pairs {
         if let Err(e) = epub.metadata(k, &v) {

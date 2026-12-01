@@ -33,6 +33,24 @@ impl RoyalRoadParser {
             Err(_) => return Ok(Vec::new()),
         };
         let mut chapters: Vec<ChapterUrl> = Vec::new();
+        let parts: Vec<String> = base_url.split("://").map(|s| s.to_string()).collect();
+        let scheme = parts
+            .first()
+            .cloned()
+            .unwrap_or_else(|| "https".to_string());
+        let rest = parts.last().cloned().unwrap_or_else(|| "".to_string());
+        let rest_parts: Vec<String> = rest.split('/').map(|s| s.to_string()).collect();
+        let domain = rest_parts.first().cloned().unwrap_or_default();
+        let origin = format!("{}://{}", scheme, domain);
+        let mut pathname = String::new();
+        let mut first = true;
+        for part in rest_parts.iter().skip(1) {
+            if !first {
+                pathname.push('/');
+            }
+            pathname.push_str(part);
+            first = false;
+        }
         if let Some(arr) = parsed.as_array() {
             for item in arr {
                 if let Some(obj) = item.as_object() {
@@ -49,29 +67,18 @@ impl RoyalRoadParser {
                             _ => {}
                         }
                     }
-                    let mut fiction_path = String::new();
-                    for (i, part) in base_url
-                        .split("://")
-                        .last()
-                        .unwrap_or("")
-                        .split('/')
-                        .take(3)
-                        .enumerate()
-                    {
-                        if i > 0 {
-                            fiction_path.push('/');
-                        }
-                        fiction_path.push_str(part);
-                    }
-                    let full_url = url.unwrap_or(format!(
-                        "{}{}",
-                        fiction_path,
-                        format!(
-                            "/chapter/{}/{}",
-                            id.unwrap_or("0".to_string()),
-                            slug.unwrap_or("x".to_string())
-                        )
+                    let raw_url = url.unwrap_or(format!(
+                        "{}/{}/chapter/{}/{}",
+                        origin,
+                        pathname,
+                        id.unwrap_or("0".to_string()),
+                        slug.unwrap_or("x".to_string())
                     ));
+                    let full_url = if raw_url.starts_with("http") {
+                        raw_url
+                    } else {
+                        format!("{}{}", origin, raw_url)
+                    };
                     chapters.push(ChapterUrl {
                         source_url: full_url,
                         title: title,
@@ -134,9 +141,20 @@ impl WebParser for RoyalRoadParser {
     }
 
     fn preprocess(&self, html: &str) -> String {
-        // Remove <img> tags that have no src attribute using a regex.
-        let re = Regex::new(r#"<img(?![^>]*\bsrc\s*=)[^>]*>"#).unwrap();
-        re.replace_all(html, "").to_string()
+        // Remove <img> tags that have no src attribute (Rust regex has no lookahead).
+        let img_re = Regex::new(r"<img[^>]*>").unwrap();
+        let mut result = String::new();
+        let mut last_end = 0;
+        for m in img_re.find_iter(html) {
+            let tag = m.as_str();
+            result.push_str(&html[last_end..m.start()]);
+            if tag.contains("src=") {
+                result.push_str(tag);
+            }
+            last_end = m.end();
+        }
+        result.push_str(&html[last_end..]);
+        result
     }
 
     fn extract_meta(&self, html: &str, _base_url: &str) -> EpubMetaInfo {
