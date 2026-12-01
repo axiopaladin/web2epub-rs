@@ -1,0 +1,13 @@
+[package]
+name = "web2epub-cli"
+version = "0.1.0"
+edition = "2024"
+description = "CLI for web2epub-rs: download a RoyalRoad novel and assemble an EPUB"
+
+[dependencies]
+web2epub-core = { path = "../web2epub-core" }
+web2epub-royalroad = { path = "../providers/web2epub-royalroad" }
+scraper = "0.24"
+htmd = "0.7"
+clap = "4"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

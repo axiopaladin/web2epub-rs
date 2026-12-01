@@ -1,0 +1,97 @@
+//! EPUB assembly wrapper around epub-builder.
+
+use crate::parser::{ChapterContent, EpubMetaInfo};
+use epub_builder::{EpubBuilder, EpubContent, ReferenceType, ZipLibrary};
+
+/// Assemble chapters + metadata into an EPUB file.
+pub fn build_epub(
+    meta: &EpubMetaInfo,
+    chapters: &[ChapterContent],
+    cover_image: Option<Vec<u8>>,
+    output: &std::path::PathBuf,
+) -> Result<(), String> {
+    let zip_res = ZipLibrary::new();
+    let zip: ZipLibrary = match zip_res {
+        Ok(z) => z,
+        Err(e) => return Err(e.to_string()),
+    };
+    let builder_res = EpubBuilder::new(zip);
+    let mut epub: EpubBuilder<ZipLibrary> = match builder_res {
+        Ok(e) => e,
+        Err(e) => return Err(e.to_string()),
+    };
+
+    let meta_pairs: Vec<(&str, String)> = vec![
+        ("author", meta.author.clone()),
+        ("title", meta.title.clone()),
+        ("language", meta.language.clone()),
+    ];
+    for (k, v) in meta_pairs {
+        if let Err(e) = epub.metadata(k, &v) {
+            return Err(e.to_string());
+        }
+    }
+    if !meta.subject.is_empty() {
+        if let Err(e) = epub.metadata("subject", &meta.subject) {
+            return Err(e.to_string());
+        }
+    }
+    if !meta.description.is_empty() {
+        if let Err(e) = epub.metadata("description", &meta.description) {
+            return Err(e.to_string());
+        }
+    }
+    if let Some(series) = &meta.series_name {
+        if let Err(e) = epub.metadata("series", series) {
+            return Err(e.to_string());
+        }
+    }
+
+    if let Some(img) = cover_image {
+        if let Err(e) = epub.add_cover_image("cover.png", img.as_slice(), "image/png") {
+            return Err(e.to_string());
+        }
+    }
+
+    // Cover page
+    let cover_xhtml = r#"<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>Cover</title></head><body></body></html>"#;
+    if let Err(e) = epub.add_content(
+        EpubContent::new("cover.xhtml", cover_xhtml.as_bytes())
+            .title("Cover")
+            .reftype(ReferenceType::Cover),
+    ) {
+        return Err(e.to_string());
+    }
+
+    // Title page
+    let title_xhtml = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>{}</title></head><body><h1>{}</h1></body></html>"#,
+        meta.title, meta.title
+    );
+    if let Err(e) = epub.add_content(
+        EpubContent::new("title.xhtml", title_xhtml.as_bytes())
+            .title("Title")
+            .reftype(ReferenceType::TitlePage),
+    ) {
+        return Err(e.to_string());
+    }
+
+    let mut chapter_index = 1usize;
+    for chapter in chapters {
+        let filename = format!("chapter_{:04}.xhtml", chapter_index);
+        chapter_index += 1;
+        if let Err(e) = epub.add_content(
+            EpubContent::new(&filename, chapter.html.as_bytes())
+                .title(&chapter.title)
+                .reftype(ReferenceType::Text),
+        ) {
+            return Err(e.to_string());
+        }
+    }
+
+    epub.inline_toc();
+
+    let mut file = std::fs::File::create(output).map_err(|e| e.to_string())?;
+    let result = epub.generate(&mut file).map_err(|e| e.to_string());
+    result
+}

@@ -1,0 +1,13 @@
+[package]
+name = "web2epub-royalroad"
+version = "0.1.0"
+edition = "2024"
+description = "RoyalRoad provider for web2epub-rs"
+
+[dependencies]
+web2epub-core = { path = "../../web2epub-core" }
+scraper = "0.24"
+htmd = "0.7"
+serde = "1"
+serde_json = "1"
+regex = "1"

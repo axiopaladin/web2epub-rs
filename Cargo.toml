@@ -1,0 +1,12 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/web2epub-core",
+    "crates/providers/web2epub-royalroad",
+    "crates/web2epub-cli",
+]
+default-members = ["crates/web2epub-cli"]
+
+[workspace.dependencies]
+serde = "1"
+serde_json = "1"

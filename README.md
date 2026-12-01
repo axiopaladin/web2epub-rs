@@ -1,0 +1,56 @@
+# web2epub-rs
+
+A Rust CLI for fetching web novels and assembling them into nicely-formatted EPUB files.
+
+Inspired by the Chrome/Firefox extension [dteviot/WebToEpub](https://github.com/dteviot/WebToEpub).
+
+## Architecture
+
+Cargo Workspace with one crate for the CLI, a core API crate that glues everything together, and a
+collection of "provider" crates that each handle a separate source interface.
+
+```
+crates/
+├── web2epub-core # Common API: WebParser trait, Http Client, EPUB assembly
+├── providers     # Contains a crate for each supported source
+│   └── web2epub-royalroad  # RoyalRoad.com
+└── web2epub-cli  # Main CLI binary
+```
+
+### Adding New Sources (`WebParser` Providers)
+
+Adding a new source is as simple as:
+1. Add a new provider crate that implements the `WebParser` trait for the new source.
+2. Register the new provider with the CLI crate.
+
+```rust
+pub trait WebParser {
+    fn supported_hosts(&self) -> Vec<String>;
+    fn get_chapter_urls(&self, html: &str, base_url: &str) -> Result<Vec<ChapterUrl>, String>;
+    fn find_content(&self, html: &str) -> Result<String, String>;
+    fn preprocess(&self, html: &str) -> String;
+    fn extract_meta(&self, html: &str, base_url: &str) -> EpubMetaInfo;
+    fn find_cover_url(&self, html: &str) -> Option<String>;
+    fn content_to_xhtml(&self, html: &str) -> String;
+}
+```
+
+## Usage
+
+```sh
+cargo run --bin web2epub-cli -- -u "https://royalroad.com/fiction/123" -o output.epub
+```
+
+A self-contained binary (for `cargo install`) will be developed later.
+
+## Development
+
+Compile with `cargo build`; there are no other dependencies, as it's pure Rust all the way down.
+
+### Major Dependencies
+
+- **epub-builder**: EPUB (v2/v3) assembly
+- **htmd**: HTML-to-markdown/XHTML conversion
+- **reqwest** (rustls-tls): HTTP client with status-code retry logic
+- **scraper**: HTML parsing and CSS-selector based extraction
+- **serde_json**: JSON parsing for `window.chapters` metadata
