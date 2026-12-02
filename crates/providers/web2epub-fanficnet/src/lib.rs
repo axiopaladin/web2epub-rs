@@ -1,5 +1,7 @@
 //! FanFiction.net provider for web2epub-rs.
 
+use html_cleaning::{HtmlCleaner, presets};
+use regex::Regex;
 use scraper::{Html, Selector};
 use web2epub_core::{ChapterUrl, EpubMetaInfo, VolumeMeta, WebParser};
 
@@ -12,10 +14,50 @@ impl WebParser for FanficNetParser {
         return vec![String::from("fanfiction.net")];
     }
 
-    fn get_chapter_urls(&self, html: &str, _base_url: &str) -> Result<Vec<ChapterUrl>, String> {
-        let _doc = Html::parse_document(html);
-        let chapters: Vec<ChapterUrl> = Vec::new();
-        // TODO: `<select id=chap_select>` object on www, `<select id="jump">` on mobile
+    /// Parse chapter list from story page select#chap_select (desktop) or
+    /// select#jump (mobile). Option values are chapter indices like "1", "2".
+    fn get_chapter_urls(&self, html: &str, base_url: &str) -> Result<Vec<ChapterUrl>, String> {
+        // Extract story_id from base_url like "https://www.fanfiction.net/s/14090432/2"
+        let re_res = Regex::new(r"/s/(\d+)");
+        if re_res.is_err() {
+            return Err("regex error".to_string());
+        }
+        let re = re_res.unwrap();
+        let story_id = if let Some(m) = re.find(base_url) {
+            let parts: Vec<String> = m.as_str().split('/').map(|s| s.to_string()).collect();
+            parts.last().cloned().unwrap_or_else(|| "0".to_string())
+        } else {
+            "0".to_string()
+        };
+
+        let doc = Html::parse_document(html);
+        let sel = Selector::parse("select#chap_select, select#jump").unwrap();
+        let mut chapters: Vec<ChapterUrl> = Vec::new();
+        for node in doc.select(&sel) {
+            let opt_sel = Selector::parse("option").unwrap();
+            let mut count = 0;
+            for opt in node.select(&opt_sel) {
+                let value = opt.attr("value");
+                if value.is_none() {
+                    continue;
+                }
+                let ch_num = value.unwrap().trim();
+                if ch_num.is_empty() {
+                    continue;
+                }
+                let text: String = opt.text().collect();
+                let title = text.trim().to_string();
+                let source_url = format!("https://www.fanfiction.net/s/{story_id}/{ch_num}/");
+                chapters.push(ChapterUrl {
+                    source_url: source_url,
+                    title: title,
+                });
+                count += 1;
+            }
+            if count > 0 {
+                break; // only use first select with chapters (top nav)
+            }
+        }
         if chapters.is_empty() {
             return Err(String::from("No chapter links found"));
         }
@@ -23,39 +65,88 @@ impl WebParser for FanficNetParser {
     }
 
     fn find_content(&self, html: &str) -> Result<String, String> {
-        let _doc = Html::parse_document(html);
-        // TODO: `<div id="storytext">` on www, `<div id="storycontent">` on mobile
+        let doc = Html::parse_document(html);
+        let sel = Selector::parse("div#storytext, div#storycontent").unwrap();
+        for node in doc.select(&sel) {
+            let inner = node.inner_html();
+            if !inner.is_empty() {
+                return Ok(inner);
+            }
+        }
         return Err(String::from("No chapter content found"));
     }
 
-    /// Preprocess: remove unwanted elements from html
     fn preprocess(&self, html: &str) -> String {
-        // TODO
         return html.to_string();
     }
 
-    /// Extract metadata from story page title + meta.
+    /// Extract metadata: title and author from <title> and author link.
     fn extract_meta(&self, html: &str, _base_url: &str) -> EpubMetaInfo {
         let mut meta = EpubMetaInfo::default();
-        let _doc = Html::parse_document(html);
-        // TODO: not sure, will have to consult other scrapers for reference algorithm
+        let doc = Html::parse_document(html);
+        let title_sel = Selector::parse("title").unwrap();
+        for node in doc.select(&title_sel) {
+            let text: String = node.text().collect();
+            let t = text.trim().to_string();
+            // FFN title format: "Story Title | FanFiction" or "Story Title Chapter N: ..., a fandom fanfic | FanFiction"
+            let base = t.split(" | FanFiction").next().unwrap_or(&t);
+            let bt = base.trim().to_string();
+            // Strip chapter suffix: " Chapter N: Title, a fandom fanfic"
+            let re_res = Regex::new(r" Chapter \d+:.*, a .* fanfic");
+            if re_res.is_ok() {
+                let re = re_res.unwrap();
+                meta.title = re.replace(&bt, "").trim().to_string();
+            } else {
+                meta.title = bt;
+            }
+            break;
+        }
+        if meta.author.is_empty() {
+            let author_sel = Selector::parse("div#authorLinkDiv a, a[href^='/authors/'], a[href^='/u/'], meta[name='author'], meta[property='og:author']").unwrap();
+            for node in doc.select(&author_sel) {
+                let content = node.attr("content");
+                let text: String;
+                if content.is_some() {
+                    text = content.unwrap().trim().to_string();
+                } else {
+                    let ct: String = node.text().collect();
+                    text = ct.trim().to_string();
+                }
+                if !text.is_empty() {
+                    meta.author = text;
+                    break;
+                }
+            }
+        }
         meta.publisher = String::from("FanFiction.net");
         return meta;
     }
 
-    /// FFN doesn't expose any sort of sub-book organization, only chapters
+    /// FFN doesn't expose any sort of sub-book organization, only chapters.
     fn get_volumes(&self, _html: &str) -> Vec<VolumeMeta> {
         return Vec::new();
     }
 
     fn find_cover_url(&self, html: &str) -> Option<String> {
-        let _doc = Html::parse_document(html);
-        // TODO: `<img class="cimage ">` on www, not shown on mobile
+        let doc = Html::parse_document(html);
+        let img_sel = Selector::parse("img.cimage, img[data-image]").unwrap();
+        for node in doc.select(&img_sel) {
+            let src = node.attr("src");
+            if src.is_some() {
+                let s = src.unwrap().trim().to_string();
+                if !s.is_empty() {
+                    return Some(s);
+                }
+            }
+        }
         return None;
     }
 
     /// Convert chapter HTML to clean XHTML for EPUB.
     fn content_to_xhtml(&self, html: &str) -> String {
-        return html.to_string();
+        let cleaner = HtmlCleaner::with_options(presets::standard());
+        let doc = dom_query::Document::from(html);
+        cleaner.clean(&doc);
+        return doc.html().to_string();
     }
 }

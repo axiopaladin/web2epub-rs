@@ -1,5 +1,6 @@
 //! RoyalRoad provider implementation.
 
+use html_cleaning::{HtmlCleaner, presets};
 use regex::Regex;
 use scraper::{Html, Selector};
 use serde_json::Value;
@@ -322,7 +323,9 @@ impl WebParser for RoyalRoadParser {
     }
 
     fn content_to_xhtml(&self, html: &str) -> String {
-        // Convert chapter content to clean markdown/XHTML via htmd
-        htmd::convert(html).unwrap_or_else(|e| format!("<!-- htmd error: {} -->\n{}", e, html))
+        let cleaner = HtmlCleaner::with_options(presets::standard());
+        let doc = dom_query::Document::from(html);
+        cleaner.clean(&doc);
+        doc.html().to_string()
     }
 }
