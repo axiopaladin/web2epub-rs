@@ -54,9 +54,10 @@ pub trait WebParser {
     fn supported_hosts(&self) -> Vec<String>;
 
     /// If this parser supports the provided host
-    fn supports_host(&self, host: &str) -> bool {
+    fn supports_host(&self, host: impl Into<String>) -> bool {
+        let host_string = host.into();
         for supported in self.supported_hosts() {
-            if supported.ends_with(host) {
+            if host_string.ends_with(supported.as_str()) {
                 return true;
             }
         }
