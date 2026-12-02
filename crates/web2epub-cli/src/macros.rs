@@ -2,7 +2,7 @@
 /// All provided classes MUST implement their own WebParser trait.
 macro_rules! source_enum {
     [$($token:tt, $class:ident);* ;] => {
-        #[derive(Debug, Clone, Copy)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
         pub enum Source {
             $($token, )*
         }
