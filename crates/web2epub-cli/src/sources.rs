@@ -1,25 +1,19 @@
-use web2epub_core::WebParser;
+use crate::macros::source_enum;
+use web2epub_core::{ChapterUrl, EpubMetaInfo, VolumeMeta, WebParser};
 
 // Parser for each source:
+use web2epub_fanficnet::FanficNetParser;
 use web2epub_royalroad::RoyalRoadParser;
 
-/// Takes a URL and returns the corresponding WebParser object, if found.
-/// To add support for a new source, this is where it should be added.
-pub fn find_parser(url: impl Into<String>) -> Option<impl WebParser> {
+// Macro creates `enum Source` that implements WebParser for all sources provided here
+source_enum! [
+    RoyalRoad, RoyalRoadParser;
+    FanficNet, FanficNetParser;
+];
+
+pub fn find_parser(url: impl Into<String>) -> Option<Source> {
     let host = url_to_host(url);
-
-    // RoyalRoad
-    let rr = RoyalRoadParser::default();
-    if rr.supports_host(&host) {
-        return Some(rr);
-    }
-
-    // TODO: Add more parsers here...
-
-    // ^^^ Add more parsers here... ^^^
-
-    // No matching host found:
-    return None;
+    return Source::from_host(host.as_str());
 }
 
 /// Extracts only the host from a URL.

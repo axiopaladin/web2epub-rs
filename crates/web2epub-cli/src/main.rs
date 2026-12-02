@@ -1,10 +1,10 @@
 //! web2epub-cli: command-line entry point.
 
-use std::sync::Arc;
 use web2epub_core::{ChapterContent, ChapterUrl, HttpClient, WebParser, build_epub};
 
+mod macros;
 mod sources;
-use sources::{find_parser, url_to_host};
+use sources::find_parser;
 
 /// Sanitizes a string to be safe for use as a file name.
 fn sanitize_filename(s: &str) -> String {
@@ -66,10 +66,10 @@ async fn main() {
         std::process::exit(1);
     }
 
-    let parser = Arc::new(find_parser(url.clone()).unwrap_or_else(|| {
-        eprintln!("No supported parser for host: {}", url_to_host(&url));
+    let parser = find_parser(&url).unwrap_or_else(|| {
+        eprintln!("No supported parser for URL: {}", &url);
         std::process::exit(1);
-    }));
+    });
 
     // Fetch the fiction root page to get chapter list + metadata.
     // ghostwire handles Cloudflare anti-bot challenges automatically.
@@ -140,9 +140,13 @@ async fn main() {
                 .map(|&i| chapters[i].clone())
                 .collect::<Vec<ChapterUrl>>();
             let meta_clone = meta.clone();
+            let t_url = url.clone();
             let vol_cover: Option<Vec<u8>> = None; // TODO: download_bytes(vol.cover_url).or(None)
-            let t_parser = parser.clone();
             let task = tokio::spawn(async move {
+                let t_parser = find_parser(&t_url).unwrap_or_else(|| {
+                    eprintln!("No supported parser for URL: {}", &t_url);
+                    std::process::exit(1);
+                });
                 let mut http = HttpClient::new();
                 let mut vol_chapters: Vec<ChapterContent> = Vec::new();
                 for (ci, ch) in vol_chapter_urls.iter().enumerate() {

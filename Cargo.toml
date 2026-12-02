@@ -1,9 +1,10 @@
 [workspace]
 resolver = "3"
 members = [
-    "crates/web2epub-core",
-    "crates/providers/web2epub-royalroad",
-    "crates/web2epub-cli",
+  "crates/providers/web2epub-fanficnet",
+  "crates/providers/web2epub-royalroad",
+  "crates/web2epub-cli",
+  "crates/web2epub-core",
 ]
 default-members = ["crates/web2epub-cli"]
 

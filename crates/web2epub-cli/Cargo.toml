@@ -9,4 +9,5 @@ htmd = "0.7"
 scraper = "0.24"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 web2epub-core = { path = "../web2epub-core" }
+web2epub-fanficnet = { path = "../providers/web2epub-fanficnet" }
 web2epub-royalroad = { path = "../providers/web2epub-royalroad" }

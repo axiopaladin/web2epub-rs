@@ -1,0 +1,11 @@
+[package]
+name = "web2epub-fanficnet"
+version = "0.1.0"
+edition = "2024"
+description = "FanFiction.net provider for web2epub-rs"
+
+[dependencies]
+htmd = "0.7"
+regex = "1"
+scraper = "0.24"
+web2epub-core = { path = "../../web2epub-core" }
