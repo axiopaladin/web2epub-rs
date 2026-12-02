@@ -1,18 +1,24 @@
 //! web2epub-cli: command-line entry point.
 
+use std::sync::Arc;
 use web2epub_core::{ChapterContent, ChapterUrl, HttpClient, WebParser, build_epub};
-use web2epub_royalroad::RoyalRoadParser;
 
+mod sources;
+use sources::{find_parser, url_to_host};
+
+/// Sanitizes a string to be safe for use as a file name.
 fn sanitize_filename(s: &str) -> String {
-    s.chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() {
-                c.to_ascii_lowercase()
-            } else {
-                '_'
-            }
-        })
-        .collect::<String>()
+    let mut candidate: String = String::new();
+    for c in s.chars() {
+        if c.is_ascii_alphanumeric() {
+            candidate.push(c.to_ascii_lowercase());
+        } else if candidate.is_empty() || candidate.ends_with('_') {
+            continue; // No leading/trailing underscores
+        } else {
+            candidate.push('_'); // Non-alphanumerics become underscores
+        }
+    }
+    return candidate;
 }
 
 #[tokio::main]
@@ -60,7 +66,10 @@ async fn main() {
         std::process::exit(1);
     }
 
-    let parser = RoyalRoadParser::default();
+    let parser = Arc::new(find_parser(url.clone()).unwrap_or_else(|| {
+        eprintln!("No supported parser for host: {}", url_to_host(&url));
+        std::process::exit(1);
+    }));
 
     // Fetch the fiction root page to get chapter list + metadata.
     // ghostwire handles Cloudflare anti-bot challenges automatically.
@@ -85,6 +94,8 @@ async fn main() {
     let mut meta = parser.extract_meta(&html_str, &url);
     meta.volumes = parser.get_volumes(&html_str);
     let cover_url = parser.find_cover_url(&html_str);
+
+    // Print metadata to update user on parsing progress
     println!("Title: {}", meta.title);
     println!("Author: {}", meta.author);
     println!("Cover: {}", cover_url.unwrap_or("none".to_string()));
@@ -100,20 +111,28 @@ async fn main() {
         output = format!("{}.epub", base_name);
     }
 
-    let cover_img: Option<Vec<u8>> = None;
-    let cover_img_clone = cover_img.clone();
+    let cover_img: Option<Vec<u8>> = None; // TODO: download_bytes(cover_url).or(None)
 
     if export_mode == "split" && !meta.volumes.is_empty() {
         // Spawn one child per volume; each fetches its own chapters in parallel.
-        let mut tasks: Vec<tokio::task::JoinHandle<()>> = Vec::new();
+        let mut tasks: Vec<tokio::task::JoinHandle<()>> = Vec::with_capacity(meta.volumes.len());
         for vol in &meta.volumes {
             let vol_idx = vol.index;
-            let vol_filename = format!(
-                "{}_vol_{:02}_{}.epub",
-                base_name,
-                vol_idx + 1,
-                sanitize_filename(&vol.title)
-            );
+            let vol_filename: String;
+            if vol.title.len() > 0 {
+                vol_filename = format!(
+                    "{}_vol_{:02}_{}.epub",
+                    &output.strip_suffix(".epub").unwrap_or(&output),
+                    vol_idx + 1,
+                    sanitize_filename(&vol.title)
+                );
+            } else {
+                vol_filename = format!(
+                    "{}_vol_{:02}.epub",
+                    &output.strip_suffix(".epub").unwrap_or(&output),
+                    vol_idx + 1
+                );
+            }
             let vol_chapter_urls: Vec<ChapterUrl> = vol
                 .indices
                 .iter()
@@ -121,10 +140,10 @@ async fn main() {
                 .map(|&i| chapters[i].clone())
                 .collect::<Vec<ChapterUrl>>();
             let meta_clone = meta.clone();
-            let cover_for_vol = cover_img_clone.clone();
+            let vol_cover: Option<Vec<u8>> = None; // TODO: download_bytes(vol.cover_url).or(None)
+            let t_parser = parser.clone();
             let task = tokio::spawn(async move {
                 let mut http = HttpClient::new();
-                let parser = RoyalRoadParser::default();
                 let mut vol_chapters: Vec<ChapterContent> = Vec::new();
                 for (ci, ch) in vol_chapter_urls.iter().enumerate() {
                     println!("Volume {} chapter {}: fetching...", vol_idx + 1, ci + 1);
@@ -136,8 +155,8 @@ async fn main() {
                             std::process::exit(1);
                         }
                     };
-                    let cleaned = parser.preprocess(&ch_str);
-                    let content_res = parser.find_content(&cleaned);
+                    let cleaned = t_parser.preprocess(&ch_str);
+                    let content_res = t_parser.find_content(&cleaned);
                     let content_html = match content_res {
                         Ok(c) => c,
                         Err(e) => {
@@ -145,7 +164,7 @@ async fn main() {
                             std::process::exit(1);
                         }
                     };
-                    let xhtml = parser.content_to_xhtml(&content_html);
+                    let xhtml = t_parser.content_to_xhtml(&content_html);
                     vol_chapters.push(ChapterContent {
                         source_url: ch.source_url.clone(),
                         title: ch.title.clone(),
@@ -153,18 +172,16 @@ async fn main() {
                     });
                 }
                 let vol_path: std::path::PathBuf = std::path::PathBuf::from(vol_filename.clone());
-                build_epub(&meta_clone, &vol_chapters, cover_for_vol.clone(), &vol_path).map_err(
-                    |e| {
-                        eprintln!("EPUB build failed for volume {}: {e}", vol_idx + 1);
-                        std::process::exit(1);
-                    },
-                );
+                build_epub(&meta_clone, &vol_chapters, vol_cover, &vol_path).map_err(|e| {
+                    eprintln!("EPUB build failed for volume {}: {e}", vol_idx + 1);
+                    std::process::exit(1);
+                });
                 println!("Wrote {}", vol_filename);
             });
             tasks.push(task);
         }
         for t in &mut tasks {
-            t.await;
+            let _ = t.await;
         }
     } else {
         // Single mode: fetch all chapters sequentially, then build one EPUB.

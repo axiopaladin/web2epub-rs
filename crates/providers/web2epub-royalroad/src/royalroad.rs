@@ -24,11 +24,11 @@ impl RoyalRoadParser {
         if m.is_none() {
             return Ok(Vec::new());
         }
-        let json_str = m.unwrap().as_str();
-        let json_part = json_str.split('=').last().unwrap().trim();
-        let value_opt = json_part.strip_suffix(";");
-        let value = value_opt.unwrap_or(json_part).to_string();
-        let parsed = match serde_json::from_str::<Value>(&value) {
+        let full = m.unwrap().as_str();
+        let start_idx = full.find('[').unwrap_or(0);
+        let end_idx = full.rfind(']').unwrap_or(full.len() - 1);
+        let json_str = &full[start_idx..=end_idx];
+        let parsed = match serde_json::from_str::<Value>(json_str) {
             Ok(v) => v,
             Err(_) => return Ok(Vec::new()),
         };

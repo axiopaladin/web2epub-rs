@@ -6,4 +6,4 @@ pub mod parser;
 
 pub use epub::build_epub;
 pub use http::HttpClient;
-pub use parser::{ChapterContent, ChapterUrl, EpubMetaInfo, VolumeMeta, WebParser};
+pub use parser::{ChapterContent, ChapterUrl, EpubMetaInfo, VolumeMeta, WebParser, guess_volumes};
