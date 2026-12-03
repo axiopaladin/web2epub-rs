@@ -79,8 +79,8 @@ pub trait WebParser {
     /// Optional: return the volume/arc structure if known, otherwise return an empty Vec.
     fn get_volumes(&self, html: &str) -> Vec<VolumeMeta>;
 
-    /// Find cover image URL if available.
-    fn find_cover_url(&self, html: &str) -> Option<String>;
+    /// Find cover image URL if available. Resolves relative URLs against base_url.
+    fn find_cover_url(&self, html: &str, base_url: &str) -> Option<String>;
 
     /// Convert chapter HTML content to a clean XHTML string for the EPUB.
     fn content_to_xhtml(&self, html: &str) -> String;

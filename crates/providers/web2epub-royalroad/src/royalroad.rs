@@ -261,7 +261,7 @@ impl WebParser for RoyalRoadParser {
         meta
     }
 
-    fn find_cover_url(&self, html: &str) -> Option<String> {
+    fn find_cover_url(&self, html: &str, _base_url: &str) -> Option<String> {
         let doc = Html::parse_document(html);
         let meta_img_sel =
             Selector::parse("meta[property='og:image'], meta[name='twitter:image']").unwrap();

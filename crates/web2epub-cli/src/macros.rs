@@ -37,9 +37,9 @@ macro_rules! source_enum {
                     $(Source::$token => $class::default().get_volumes(html)),*
                 }
             }
-            fn find_cover_url(&self, html: &str) -> Option<String> {
+            fn find_cover_url(&self, html: &str, base_url: &str) -> Option<String> {
                 match self {
-                    $(Source::$token => $class::default().find_cover_url(html)),*
+                    $(Source::$token => $class::default().find_cover_url(html, base_url)),*
                 }
             }
             fn content_to_xhtml(&self, html: &str) -> String {

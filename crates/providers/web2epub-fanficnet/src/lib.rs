@@ -46,7 +46,18 @@ impl WebParser for FanficNetParser {
                     continue;
                 }
                 let text: String = opt.text().collect();
-                let title = text.trim().to_string();
+                let title_raw = text.trim().to_string();
+                // Strip chapter-number prefix like "1. " or "1 - ".
+                let title_re_res = Regex::new(r"^\d+\s*[\.\-–]\s*");
+                let title = if title_re_res.is_ok() {
+                    title_re_res
+                        .unwrap()
+                        .replace(&title_raw, "")
+                        .trim()
+                        .to_string()
+                } else {
+                    title_raw
+                };
                 let source_url = format!("https://www.fanfiction.net/s/{story_id}/{ch_num}/");
                 chapters.push(ChapterUrl {
                     source_url: source_url,
@@ -127,14 +138,43 @@ impl WebParser for FanficNetParser {
         return Vec::new();
     }
 
-    fn find_cover_url(&self, html: &str) -> Option<String> {
+    fn find_cover_url(&self, html: &str, base_url: &str) -> Option<String> {
         let doc = Html::parse_document(html);
-        let img_sel = Selector::parse("img.cimage, img[data-image]").unwrap();
+        let img_sel = Selector::parse("img.cimage").unwrap();
         for node in doc.select(&img_sel) {
+            let cls = node.attr("class");
+            // Skip lazy-load placeholders: class='lazy cimage ' has a 'lazy' token.
+            if let Some(c) = cls {
+                if c.split_whitespace().any(|x| x == "lazy") {
+                    continue;
+                }
+            }
             let src = node.attr("src");
             if src.is_some() {
                 let s = src.unwrap().trim().to_string();
                 if !s.is_empty() {
+                    if s.starts_with("/") {
+                        let parts: Vec<String> =
+                            base_url.split("://").map(|x| x.to_string()).collect();
+                        let scheme = parts
+                            .first()
+                            .cloned()
+                            .unwrap_or_else(|| "https".to_string());
+                        let rest = parts.last().cloned().unwrap_or_default();
+                        let rest_parts: Vec<String> =
+                            rest.split('/').map(|x| x.to_string()).collect();
+                        let domain = rest_parts.first().cloned().unwrap_or_default();
+                        if s.ends_with("/75/") {
+                            return Some(format!(
+                                "{}://{}{}{}",
+                                scheme,
+                                domain,
+                                s.strip_suffix("/75/").unwrap(),
+                                "/180/" // Higher resolution
+                            ));
+                        }
+                        return Some(format!("{}://{}{}", scheme, domain, s));
+                    }
                     return Some(s);
                 }
             }
