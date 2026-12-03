@@ -1,6 +1,8 @@
 //! web2epub-cli: command-line entry point.
 
-use web2epub_core::{ChapterContent, ChapterUrl, HttpClient, WebParser, build_epub};
+use web2epub_core::{
+    ChapterContent, ChapterUrl, HttpClient, WebParser, build_epub, fetch_jpeg, guess_volumes,
+};
 
 mod macros;
 mod sources;
@@ -84,7 +86,7 @@ async fn main() {
     if verbose {
         eprintln!("[fetch] root: {url}");
     }
-    let html_str = match http.fetch_text(&url).await {
+    let html_str = match http.fetch_text_retry(&url, 7, 250).await {
         Ok(text) => text,
         Err(e) => {
             eprintln!("Fetch failed: {e}");
@@ -105,13 +107,16 @@ async fn main() {
     if guess_vs {
         meta.volumes = guess_volumes(&chapters)
     } else {
-    meta.volumes = parser.get_volumes(&html_str);
-    let cover_url = parser.find_cover_url(&html_str);
+        meta.volumes = parser.get_volumes(&html_str);
+    }
+    let cover_url = parser.find_cover_url(&html_str, &url);
 
     // Print metadata to update user on parsing progress
     println!("Title: {}", meta.title);
     println!("Author: {}", meta.author);
-    println!("Cover: {}", cover_url.unwrap_or("none".to_string()));
+    if cover_url.is_some() {
+        println!("Cover: {}", cover_url.as_ref().unwrap());
+    }
     println!("Volumes: {}", meta.volumes.len());
 
     let base_title = sanitize_filename(&meta.title);
@@ -123,8 +128,6 @@ async fn main() {
     if !has_output {
         output = format!("{}.epub", base_name);
     }
-
-    let cover_img: Option<Vec<u8>> = None; // TODO: download_bytes(cover_url).or(None)
 
     if export_mode == "split" && meta.volumes.len() > 1 {
         // Spawn one child per volume; each fetches its own chapters in parallel.
@@ -154,7 +157,13 @@ async fn main() {
                 .collect::<Vec<ChapterUrl>>();
             let meta_clone = meta.clone();
             let t_url = url.clone();
-            let vol_cover: Option<Vec<u8>> = None; // TODO: download_bytes(vol.cover_url).or(None)
+            let vol_cover_data: Option<(Vec<u8>, String)>;
+            if vol.cover_url.is_some() {
+                vol_cover_data = fetch_jpeg(&mut http, vol.cover_url.as_ref().unwrap()).await
+            } else {
+                // Fall back to overall story's cover image
+                vol_cover_data = fetch_jpeg(&mut http, cover_url.as_ref().unwrap()).await
+            };
             let task = tokio::spawn(async move {
                 let t_parser = find_parser(&t_url).unwrap_or_else(|| {
                     eprintln!("No supported parser for URL: {}", &t_url);
@@ -171,9 +180,9 @@ async fn main() {
                             &ch.source_url
                         );
                     } else {
-                    println!("Volume {} chapter {}: fetching...", vol_idx + 1, ci + 1);
+                        println!("Volume {} chapter {}: fetching...", vol_idx + 1, ci + 1);
                     }
-                    let ch_html_res = http.fetch_text(&ch.source_url).await;
+                    let ch_html_res = http.fetch_text_retry(&ch.source_url, 7, 250).await;
                     let ch_str = match ch_html_res {
                         Ok(text) => text,
                         Err(e) => {
@@ -198,7 +207,7 @@ async fn main() {
                     });
                 }
                 let vol_path: std::path::PathBuf = std::path::PathBuf::from(vol_filename.clone());
-                build_epub(&meta_clone, &vol_chapters, vol_cover, &vol_path).map_err(|e| {
+                build_epub(&meta_clone, &vol_chapters, vol_cover_data, &vol_path).map_err(|e| {
                     eprintln!("EPUB build failed for volume {}: {e}", vol_idx + 1);
                     std::process::exit(1);
                 });
@@ -216,9 +225,9 @@ async fn main() {
             if verbose {
                 eprintln!("[fetch] chapter {} ({})", i + 1, &ch.source_url);
             } else {
-            println!("Fetching chapter {}...", i + 1);
+                println!("Fetching chapter {}...", i + 1);
             }
-            let ch_html_res = http.fetch_text(&ch.source_url).await;
+            let ch_html_res = http.fetch_text_retry(&ch.source_url, 7, 250).await;
             let ch_str = match ch_html_res {
                 Ok(text) => text,
                 Err(e) => {
@@ -241,6 +250,12 @@ async fn main() {
                 title: ch.title.clone(),
                 html: xhtml,
             });
+        }
+        let cover_img: Option<(Vec<u8>, String)>;
+        if cover_url.is_some() {
+            cover_img = fetch_jpeg(&mut http, cover_url.unwrap()).await;
+        } else {
+            cover_img = None
         }
         let out_path: std::path::PathBuf = std::path::PathBuf::from(output.clone());
         build_epub(&meta, &chapter_contents, cover_img, &out_path).map_err(|e| {
