@@ -21,27 +21,22 @@ pub fn build_epub(
         Err(e) => return Err(e.to_string()),
     };
 
-    let meta_pairs: Vec<(&str, String)> = vec![
-        ("author", meta.author.clone()),
-        ("title", meta.title.clone()),
+    // Set Epub metadata (key/value pairs)
+    let meta_pairs: Vec<(&str, &str)> = vec![
+        ("author", &meta.author),
+        ("title", &meta.title),
+        ("lang", &meta.language),
+        ("generator", "web2epub-rs"),
+        ("subject", &meta.subject),
+        ("description", &meta.description),
     ];
+    if meta.author.is_empty() || meta.title.is_empty() {
+        return Err("Metadata must include `author` and `title` keywords!".to_string());
+    }
     for (k, v) in meta_pairs {
-        if let Err(e) = epub.metadata(k, &v) {
-            return Err(e.to_string());
-        }
-    }
-    if !meta.subject.is_empty() {
-        if let Err(e) = epub.metadata("subject", &meta.subject) {
-            return Err(e.to_string());
-        }
-    }
-    if !meta.description.is_empty() {
-        if let Err(e) = epub.metadata("description", &meta.description) {
-            return Err(e.to_string());
-        }
-    }
-    if let Some(series) = &meta.series_name {
-        if let Err(e) = epub.metadata("series", series) {
+        if v.is_empty() {
+            continue;
+        } else if let Err(e) = epub.metadata(k, v) {
             return Err(e.to_string());
         }
     }

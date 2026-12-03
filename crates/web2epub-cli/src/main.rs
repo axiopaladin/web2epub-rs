@@ -27,6 +27,8 @@ async fn main() {
     let mut output = "output.epub".to_string();
     let mut export_mode = String::from("single");
     let mut has_output = false;
+    let mut verbose = false;
+    let mut guess_vs = false;
     let argv: Vec<String> = std::env::args().collect();
     let mut i = 1;
     while i < argv.len() {
@@ -50,10 +52,15 @@ async fn main() {
                     export_mode = argv[i].clone();
                 }
             }
+            "--guess-volumes" => guess_vs = true,
+            "-v" | "--verbose" => {
+                verbose = true;
+            }
             "-h" | "--help" | "-?" => {
-                println!(
-                    "Usage: web2epub-cli -u <url> [-o <output.epub>] [--export-mode single|split]"
-                );
+                println!(concat!(
+                    "Usage: web2epub-cli -u <url> [-o <output.epub>] [--export-mode single|split]",
+                    " [-v/--verbose] [--guess-volumes]",
+                ));
                 return;
             }
             _ => {}
@@ -74,6 +81,9 @@ async fn main() {
     // Fetch the fiction root page to get chapter list + metadata.
     // ghostwire handles Cloudflare anti-bot challenges automatically.
     let mut http = HttpClient::new();
+    if verbose {
+        eprintln!("[fetch] root: {url}");
+    }
     let html_str = match http.fetch_text(&url).await {
         Ok(text) => text,
         Err(e) => {
@@ -92,6 +102,9 @@ async fn main() {
     }
 
     let mut meta = parser.extract_meta(&html_str, &url);
+    if guess_vs {
+        meta.volumes = guess_volumes(&chapters)
+    } else {
     meta.volumes = parser.get_volumes(&html_str);
     let cover_url = parser.find_cover_url(&html_str);
 
@@ -113,7 +126,7 @@ async fn main() {
 
     let cover_img: Option<Vec<u8>> = None; // TODO: download_bytes(cover_url).or(None)
 
-    if export_mode == "split" && !meta.volumes.is_empty() {
+    if export_mode == "split" && meta.volumes.len() > 1 {
         // Spawn one child per volume; each fetches its own chapters in parallel.
         let mut tasks: Vec<tokio::task::JoinHandle<()>> = Vec::with_capacity(meta.volumes.len());
         for vol in &meta.volumes {
@@ -150,7 +163,16 @@ async fn main() {
                 let mut http = HttpClient::new();
                 let mut vol_chapters: Vec<ChapterContent> = Vec::new();
                 for (ci, ch) in vol_chapter_urls.iter().enumerate() {
+                    if verbose {
+                        eprintln!(
+                            "[fetch] volume {} chapter {} ({})",
+                            vol_idx + 1,
+                            ci + 1,
+                            &ch.source_url
+                        );
+                    } else {
                     println!("Volume {} chapter {}: fetching...", vol_idx + 1, ci + 1);
+                    }
                     let ch_html_res = http.fetch_text(&ch.source_url).await;
                     let ch_str = match ch_html_res {
                         Ok(text) => text,
@@ -191,7 +213,11 @@ async fn main() {
         // Single mode: fetch all chapters sequentially, then build one EPUB.
         let mut chapter_contents: Vec<ChapterContent> = Vec::new();
         for (i, ch) in chapters.iter().enumerate() {
+            if verbose {
+                eprintln!("[fetch] chapter {} ({})", i + 1, &ch.source_url);
+            } else {
             println!("Fetching chapter {}...", i + 1);
+            }
             let ch_html_res = http.fetch_text(&ch.source_url).await;
             let ch_str = match ch_html_res {
                 Ok(text) => text,
