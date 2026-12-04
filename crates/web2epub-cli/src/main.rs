@@ -23,6 +23,20 @@ fn sanitize_filename(s: &str) -> String {
     return candidate;
 }
 
+/// Builds the filename for a volume EPUB, including title when present.
+fn build_vol_filename(base: &str, idx: usize, title: &str) -> String {
+    let core = base.strip_suffix(".epub").unwrap_or(base);
+    if title.len() > 0 {
+        return format!(
+            "{}_vol_{:02}_{}.epub",
+            core,
+            idx + 1,
+            sanitize_filename(title)
+        );
+    }
+    return format!("{}_vol_{:02}.epub", core, idx + 1);
+}
+
 #[tokio::main]
 async fn main() {
     let mut url = String::new();
@@ -134,21 +148,7 @@ async fn main() {
         let mut tasks: Vec<tokio::task::JoinHandle<()>> = Vec::with_capacity(meta.volumes.len());
         for vol in &meta.volumes {
             let vol_idx = vol.index;
-            let vol_filename: String;
-            if vol.title.len() > 0 {
-                vol_filename = format!(
-                    "{}_vol_{:02}_{}.epub",
-                    &output.strip_suffix(".epub").unwrap_or(&output),
-                    vol_idx + 1,
-                    sanitize_filename(&vol.title)
-                );
-            } else {
-                vol_filename = format!(
-                    "{}_vol_{:02}.epub",
-                    &output.strip_suffix(".epub").unwrap_or(&output),
-                    vol_idx + 1
-                );
-            }
+            let vol_filename = build_vol_filename(&output, vol_idx, &vol.title);
             let vol_chapter_urls: Vec<ChapterUrl> = vol
                 .indices
                 .iter()

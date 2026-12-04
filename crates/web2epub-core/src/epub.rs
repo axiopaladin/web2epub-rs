@@ -21,7 +21,10 @@ pub fn build_epub(
         Err(e) => return Err(e.to_string()),
     };
 
-    // Set Epub metadata (key/value pairs)
+    // Set Epub metadata (key/value pairs), skipping empty optional fields.
+    if meta.author.is_empty() || meta.title.is_empty() {
+        return Err("Metadata must include `author` and `title` keywords!".to_string());
+    }
     let meta_pairs: Vec<(&str, &str)> = vec![
         ("author", &meta.author),
         ("title", &meta.title),
@@ -30,9 +33,6 @@ pub fn build_epub(
         ("subject", &meta.subject),
         ("description", &meta.description),
     ];
-    if meta.author.is_empty() || meta.title.is_empty() {
-        return Err("Metadata must include `author` and `title` keywords!".to_string());
-    }
     for (k, v) in meta_pairs {
         if v.is_empty() {
             continue;
@@ -46,7 +46,6 @@ pub fn build_epub(
         let (img, mime) = cover_image.unwrap();
         let ext = match mime.as_str() {
             "image/png" => "png",
-            "image/jpg" => "jpg",
             "image/jpeg" => "jpg",
             "image/webp" => "webp",
             "image/gif" => "gif",

@@ -7,7 +7,6 @@ description = "Core API for web2epub: parser trait, HTTP client, and EPUB assemb
 [dependencies]
 epub-builder = "0.8"
 ghostwire = "1.1.0"
-htmd = "0.7"
 image = { version = "0.25", features = ["webp"] }
 regex = "1"
 reqwest = "0.13"

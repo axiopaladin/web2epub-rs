@@ -13,6 +13,7 @@ collection of "provider" crates that each handle a separate source interface.
 crates/
 ├── web2epub-core # Common API: WebParser trait, Http Client, EPUB assembly
 ├── providers     # Contains a crate for each supported source
+│   ├── web2epub-fanficnet  # Fanfiction.net
 │   └── web2epub-royalroad  # RoyalRoad.com
 └── web2epub-cli  # Main CLI binary
 ```
@@ -58,7 +59,7 @@ cargo run --bin web2epub-cli -- -u "https://royalroad.com/fiction/123" -o output
 cargo run --bin web2epub-cli -- -u "https://royalroad.com/fiction/123" --export-mode split
 ```
 
-A self-contained binary (for `cargo install`) will be developed later.
+TODO: A self-contained binary (for `cargo install`)
 
 ### ⚠️ Disclaimer ⚠️
 
@@ -81,6 +82,6 @@ Compile with `cargo build`; there are no other dependencies, as it's pure Rust a
 
 - **epub-builder**: EPUB (v2/v3) assembly
 - **ghostwire**: HTTP client handling Cloudflare anti-bot challenges (IUAM, JS orchestration, Turnstile)
-- **htmd**: HTML-to-markdown/XHTML conversion
+- **image**: Converting cover images to JPEG
 - **scraper**: HTML parsing and CSS-selector based extraction
 - **serde_json**: JSON parsing for `window.chapters` metadata

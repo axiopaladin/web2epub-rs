@@ -86,19 +86,72 @@ pub trait WebParser {
     fn content_to_xhtml(&self, html: &str) -> String;
 }
 
-/// Fallback volume detection: group chapters by the first number in their titles.
-/// Returns VolumeMeta entries if the numbers increment rarely (volume-like) rather
-/// than every chapter (chapter-like). Returns empty if no volume structure detected.
+/// Fallback volume detection: try multiple heuristics to group chapters into volumes.
+/// Priority: reset-grouping (chapter-number resets), then first-number grouping (volume prefixes).
+/// Returns VolumeMeta entries if volumes are detected, otherwise empty.
 pub fn guess_volumes(chapters: &[ChapterUrl]) -> Vec<VolumeMeta> {
     if chapters.len() < 4 {
         return Vec::new();
     }
-    let num_re_res = Regex::new(r"\d+");
-    if num_re_res.is_err() {
-        return Vec::new();
-    }
-    let num_re = num_re_res.unwrap();
+    let num_re = Regex::new(r"\d+").unwrap();
 
+    if let Some(volumes) = try_firstnumber_grouping(chapters, &num_re) {
+        return volumes;
+    }
+    if let Some(volumes) = try_reset_grouping(chapters, &num_re) {
+        return volumes;
+    }
+    return Vec::new();
+}
+
+/// Group chapters by chapter-number resets (last number in title).
+fn try_reset_grouping(chapters: &[ChapterUrl], num_re: &Regex) -> Option<Vec<VolumeMeta>> {
+    let mut seq: Vec<(usize, i32)> = Vec::new();
+    for (i, ch) in chapters.iter().enumerate() {
+        let matches: Vec<String> = num_re
+            .find_iter(&ch.title)
+            .map(|m| m.as_str().to_string())
+            .collect();
+        if matches.is_empty() {
+            continue;
+        }
+        let last = matches.last().unwrap();
+        let n = last.parse::<i32>().unwrap_or(0);
+        if n <= 0 {
+            continue;
+        }
+        seq.push((i, n));
+    }
+    if seq.len() < 3 {
+        return None;
+    }
+
+    // Chapters with non-decreasing chapter numbers belong to the same volume;
+    // a drop (reset) starts a new volume.
+    let mut group_indices: Vec<Vec<usize>> = Vec::new();
+    let mut current_indices: Vec<usize> = Vec::new();
+    let mut prev_num: Option<i32> = None;
+    for &(idx, n) in seq.iter() {
+        if let Some(p) = prev_num {
+            if n < p {
+                if !current_indices.is_empty() {
+                    group_indices.push(current_indices.clone());
+                }
+                current_indices.clear();
+            }
+        }
+        current_indices.push(idx);
+        prev_num = Some(n);
+    }
+    if !current_indices.is_empty() {
+        group_indices.push(current_indices);
+    }
+
+    return build_volumes(group_indices, chapters.len());
+}
+
+/// Group chapters by equal first number in title (e.g. "vol 1: ...", "vol 2: ...").
+fn try_firstnumber_grouping(chapters: &[ChapterUrl], num_re: &Regex) -> Option<Vec<VolumeMeta>> {
     let mut seq: Vec<(usize, i32)> = Vec::new();
     for (i, ch) in chapters.iter().enumerate() {
         let m = num_re.find(&ch.title);
@@ -111,72 +164,101 @@ pub fn guess_volumes(chapters: &[ChapterUrl]) -> Vec<VolumeMeta> {
         }
         seq.push((i, n));
     }
-
-    if seq.len() < 4 {
-        return Vec::new();
+    if seq.len() < 3 {
+        return None;
     }
 
-    // monotonic non-decreasing check
-    let mut prev = seq[0].1;
-    for k in 1..seq.len() {
-        let n = seq[k].1;
-        if n < prev {
-            return Vec::new();
-        }
-        prev = n;
-    }
-
-    // group consecutive equal numbers
-    let mut groups: Vec<(i32, Vec<usize>)> = Vec::new();
-    let mut current_num = seq[0].1;
+    // Group chapters with consecutive equal first numbers.
+    let mut group_indices: Vec<Vec<usize>> = Vec::new();
     let mut current_indices: Vec<usize> = Vec::new();
-    current_indices.push(seq[0].0);
-    for k in 1..seq.len() {
-        let (idx, n) = seq[k];
-        if n == current_num {
-            current_indices.push(idx);
-        } else {
-            groups.push((current_num, current_indices));
-            current_num = n;
-            current_indices = vec![idx];
+    let mut prev_num: Option<i32> = None;
+    for &(idx, n) in seq.iter() {
+        if let Some(p) = prev_num {
+            if n != p {
+                if !current_indices.is_empty() {
+                    group_indices.push(current_indices.clone());
+                }
+                current_indices.clear();
+            }
+        }
+        current_indices.push(idx);
+        prev_num = Some(n);
+    }
+    if !current_indices.is_empty() {
+        group_indices.push(current_indices);
+    }
+
+    return build_volumes(group_indices, chapters.len());
+}
+
+/// Validate group sizes and build VolumeMeta entries, filling gaps for numberless chapters.
+fn build_volumes(group_indices: Vec<Vec<usize>>, total_chapters: usize) -> Option<Vec<VolumeMeta>> {
+    // Assign each chapter index to a group, filling gaps for numberless chapters.
+    let mut assigned: Vec<i32> = vec![-1; total_chapters];
+    for (gi, indices) in group_indices.iter().enumerate() {
+        for &idx in indices {
+            if idx < total_chapters {
+                assigned[idx] = gi as i32;
+            }
         }
     }
-    groups.push((current_num, current_indices));
-
-    if groups.len() < 2 {
-        return Vec::new();
+    // forward fill
+    for i in 1..total_chapters {
+        if assigned[i] == -1 && assigned[i - 1] != -1 {
+            assigned[i] = assigned[i - 1];
+        }
+    }
+    // backward fill
+    for i in (0..total_chapters).rev().skip(1) {
+        if assigned[i] == -1 && assigned[i + 1] != -1 {
+            assigned[i] = assigned[i + 1];
+        }
     }
 
-    let total_numbered = seq.len();
-    let num_groups = groups.len();
-
-    let size_one_groups = groups.iter().filter(|g| g.1.len() == 1).count();
-    if (size_one_groups as f64) > ((num_groups as f64) * 0.5) {
-        return Vec::new();
+    let mut filled_indices: Vec<Vec<usize>> = Vec::new();
+    for g in 0..group_indices.len() {
+        let mut idxs: Vec<usize> = Vec::new();
+        for (i, &a) in assigned.iter().enumerate() {
+            if a as usize == g {
+                idxs.push(i);
+            }
+        }
+        filled_indices.push(idxs);
     }
+
+    let num_groups = filled_indices.len();
+    if num_groups < 2 {
+        return None;
+    }
+    let total_numbered: usize = filled_indices.iter().map(|g| g.len()).sum();
 
     // Require average group size >= 2 (volumes group multiple chapters).
     if num_groups * 2 > total_numbered {
-        return Vec::new();
+        return None;
     }
 
-    let mut volumes: Vec<VolumeMeta> = Vec::new();
-    for (gi, (_num, indices)) in groups.iter().enumerate() {
+    // Don't accept one big group and a bunch of size-1 groups.
+    let size_one_groups = filled_indices.iter().filter(|g| g.len() == 1).count();
+    if (size_one_groups as f64) > ((num_groups as f64) * 0.5) {
+        return None;
+    }
+
+    // Build and return the output list of volumes
+    let mut volumes: Vec<VolumeMeta> = Vec::with_capacity(num_groups);
+    for (gi, indices) in filled_indices.iter().enumerate() {
         let mut sorted_indices = indices.clone();
         sorted_indices.sort();
         volumes.push(VolumeMeta {
             title: "".to_string(),
             index: gi,
             indices: sorted_indices,
-            completed: None,
+            completed: if gi < num_groups - 1 {
+                Some(true)
+            } else {
+                None
+            },
             cover_url: None,
         });
     }
-
-    // Assume all volumes except the latest are complete
-    let n_completed = volumes.len() - 1;
-    for i in 0..n_completed {
-        volumes[i].completed = Some(true);
-    }
-    return volumes;
+    return Some(volumes);
 }
