@@ -1,10 +1,6 @@
 //! HTTP client using ghostwire for Cloudflare-bypassed fetching.
 
-use ghostwire::{Ghostwire, RequestOptions};
-use reqwest::{
-    Method,
-    header::{HeaderMap, HeaderValue},
-};
+use ghostwire::Ghostwire;
 use scraper::Html;
 use std::time::Duration;
 use tokio::time::sleep;
@@ -22,23 +18,9 @@ impl HttpClient {
     }
 
     /// Fetch binary image data and its MIME type from URL.
+    /// Uses plain reqwest because ghostwire.text() corrupts non-UTF-8 binary.
     pub async fn fetch_image(&mut self, url: &str) -> Result<(Vec<u8>, String), String> {
-        let mut headers = HeaderMap::new();
-        headers.insert(
-            "Accept",
-            HeaderValue::from_static("image/jpeg,image/png;q=0.9"),
-        );
-        let resp_res = self
-            .ghostwire
-            .request(
-                Method::GET,
-                url,
-                RequestOptions {
-                    headers: Some(headers),
-                    ..Default::default()
-                },
-            )
-            .await;
+        let resp_res = reqwest::get(url).await;
         if resp_res.is_err() {
             let err = resp_res
                 .err()

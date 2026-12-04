@@ -21,10 +21,24 @@ pub async fn fetch_jpeg(
 /// Validate bytes and convert to JPEG. Returns (jpeg_bytes, "image/jpeg") or None.
 fn to_jpeg(data: &[u8], mime: &str) -> Option<(Vec<u8>, String)> {
     let cursor = std::io::Cursor::new(data.to_vec());
-    let reader = if mime.contains("webp") {
-        ImageReader::with_format(cursor, ImageFormat::WebP)
-    } else {
-        ImageReader::new(cursor)
+    let reader = match mime.trim() {
+        "image/avif" => ImageReader::with_format(cursor, ImageFormat::Avif),
+        "image/bmp" => ImageReader::with_format(cursor, ImageFormat::Bmp),
+        "image/gif" => ImageReader::with_format(cursor, ImageFormat::Gif),
+        "image/png" => ImageReader::with_format(cursor, ImageFormat::Png),
+        "image/tiff" => ImageReader::with_format(cursor, ImageFormat::Tiff),
+        "image/webp" => ImageReader::with_format(cursor, ImageFormat::WebP),
+        // If already jpeg, return as-is
+        "image/jpeg" | "image/jpg" => return Some((data.to_vec(), "image/jpeg".to_string())),
+        // Try to guess format if mimetype isn't clear
+        _ => {
+            let try_reader = ImageReader::new(cursor).with_guessed_format();
+            if try_reader.is_err() {
+                eprintln!("Failed to read image: io error");
+                return None;
+            }
+            try_reader.unwrap()
+        }
     };
     let img = reader.decode();
     if img.is_err() {
