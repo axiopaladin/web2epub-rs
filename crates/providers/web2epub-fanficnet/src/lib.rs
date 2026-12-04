@@ -184,9 +184,20 @@ impl WebParser for FanficNetParser {
 
     /// Convert chapter HTML to clean XHTML for EPUB.
     fn content_to_xhtml(&self, html: &str) -> String {
-        let cleaner = HtmlCleaner::with_options(presets::standard());
-        let doc = dom_query::Document::from(html);
-        cleaner.clean(&doc);
-        return doc.html().to_string();
+        return clean_html(html);
     }
+}
+
+// Cleaner with standard preset, but disabled `normalize_whitespace` to preserve legitimate
+// whitespace around inline elements (e.g. <span> underlines).
+pub fn clean_html(html: &str) -> String {
+    let options = {
+        let mut standard = presets::standard();
+        standard.normalize_whitespace = false; // preserve whitespace in inline spans
+        standard
+    };
+    let cleaner = HtmlCleaner::with_options(options);
+    let doc = dom_query::Document::from(html);
+    cleaner.clean(&doc);
+    return doc.html().to_string();
 }
