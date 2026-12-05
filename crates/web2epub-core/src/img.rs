@@ -41,8 +41,8 @@ fn to_jpeg(data: &[u8], mime: &str) -> Option<(Vec<u8>, String)> {
         }
     };
     let img = reader.decode();
-    if img.is_err() {
-        eprintln!("Failed to decode image: {}", img.unwrap_err());
+    if let Err(e) = img {
+        eprintln!("Failed to decode image: {}", e);
         return None;
     }
     let decoded = img.unwrap();

@@ -42,8 +42,7 @@ pub fn build_epub(
     }
 
     let cover_xhtml: String;
-    if cover_image.is_some() {
-        let (img, mime) = cover_image.unwrap();
+    if let Some((img, mime)) = cover_image {
         let ext = match mime.as_str() {
             "image/png" => "png",
             "image/jpeg" => "jpg",
@@ -122,7 +121,7 @@ pub fn build_epub(
                 chapter_index += 1;
                 if let Err(e) = epub.add_content(
                     EpubContent::new(&vol_filename, vol_xhtml.as_bytes())
-                        .title(&format!("Volume {}: {}", vol.index + 1, vol.title))
+                        .title(format!("Volume {}: {}", vol.index + 1, vol.title))
                         .reftype(ReferenceType::Text),
                 ) {
                     return Err(e.to_string());

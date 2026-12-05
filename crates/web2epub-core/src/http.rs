@@ -9,10 +9,15 @@ use tokio::time::sleep;
 pub struct HttpClient {
     ghostwire: Ghostwire,
 }
+impl Default for HttpClient {
+    fn default() -> Self {
+        return Self::new();
+    }
+}
 
 impl HttpClient {
-    pub fn new() -> HttpClient {
-        HttpClient {
+    pub fn new() -> Self {
+        Self {
             ghostwire: Ghostwire::new().unwrap(),
         }
     }
