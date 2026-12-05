@@ -5,8 +5,10 @@ edition = "2024"
 description = "Core API for web2epub: parser trait, HTTP client, and EPUB assembly"
 
 [dependencies]
+dom_query = "0.24"
 epub-builder = "0.8"
 ghostwire = "1.1.0"
+html-cleaning = "0.3"
 image = { version = "0.25", features = ["webp"] }
 regex = "1"
 reqwest = "0.13"

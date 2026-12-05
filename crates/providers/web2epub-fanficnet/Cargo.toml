@@ -5,8 +5,6 @@ edition = "2024"
 description = "FanFiction.net provider for web2epub-rs"
 
 [dependencies]
-html-cleaning = "0.3"
-dom_query = "0.24"
 regex = "1"
 scraper = "0.24"
 web2epub-core = { path = "../../web2epub-core" }

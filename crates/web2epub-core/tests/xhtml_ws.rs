@@ -1,4 +1,5 @@
-use web2epub_fanficnet::clean_html;
+#[cfg(test)]
+use web2epub_core::clean_html;
 
 #[test]
 fn test_inline_span_whitespace_preserved() {

@@ -1,5 +1,6 @@
 //! Core parser trait and metadata types shared by all providers.
 
+use html_cleaning::{HtmlCleaner, presets};
 use regex::Regex;
 
 /// A chapter URL to fetch, in reading order.
@@ -77,16 +78,35 @@ pub trait WebParser {
     fn extract_meta(&self, html: &str, base_url: &str) -> EpubMetaInfo;
 
     /// Optional: return the volume/arc structure if known, otherwise return an empty Vec.
-    fn get_volumes(&self, html: &str) -> Vec<VolumeMeta>;
+    fn get_volumes(&self, _html: &str) -> Vec<VolumeMeta> {
+        return Vec::new();
+    }
 
     /// Find cover image URL if available. Resolves relative URLs against base_url.
     fn find_cover_url(&self, html: &str, base_url: &str) -> Option<String>;
 
-    /// Convert chapter HTML content to a clean XHTML string for the EPUB.
-    fn content_to_xhtml(&self, html: &str) -> String;
+    /// Optional: Convert chapter HTML content to a clean XHTML string for the EPUB.
+    fn content_to_xhtml(&self, html: &str) -> String {
+        return clean_html(html);
+    }
+}
+
+// Cleaner with standard preset, but disabled `normalize_whitespace` to preserve legitimate
+// whitespace around inline elements (e.g. <span> underlines).
+pub fn clean_html(html: &str) -> String {
+    let options = {
+        let mut standard = presets::standard();
+        standard.normalize_whitespace = false; // preserve whitespace in inline spans
+        standard
+    };
+    let cleaner = HtmlCleaner::with_options(options);
+    let doc = dom_query::Document::from(html);
+    cleaner.clean(&doc);
+    return doc.html().to_string();
 }
 
 /// Fallback volume detection: try multiple heuristics to group chapters into volumes.
+///
 /// Priority: reset-grouping (chapter-number resets), then first-number grouping (volume prefixes).
 /// Returns VolumeMeta entries if volumes are detected, otherwise empty.
 pub fn guess_volumes(chapters: &[ChapterUrl]) -> Vec<VolumeMeta> {
@@ -132,13 +152,13 @@ fn try_reset_grouping(chapters: &[ChapterUrl], num_re: &Regex) -> Option<Vec<Vol
     let mut current_indices: Vec<usize> = Vec::new();
     let mut prev_num: Option<i32> = None;
     for &(idx, n) in seq.iter() {
-        if let Some(p) = prev_num {
-            if n < p {
-                if !current_indices.is_empty() {
-                    group_indices.push(current_indices.clone());
-                }
-                current_indices.clear();
+        if let Some(p) = prev_num
+            && n < p
+        {
+            if !current_indices.is_empty() {
+                group_indices.push(current_indices.clone());
             }
+            current_indices.clear();
         }
         current_indices.push(idx);
         prev_num = Some(n);
@@ -173,13 +193,13 @@ fn try_firstnumber_grouping(chapters: &[ChapterUrl], num_re: &Regex) -> Option<V
     let mut current_indices: Vec<usize> = Vec::new();
     let mut prev_num: Option<i32> = None;
     for &(idx, n) in seq.iter() {
-        if let Some(p) = prev_num {
-            if n != p {
-                if !current_indices.is_empty() {
-                    group_indices.push(current_indices.clone());
-                }
-                current_indices.clear();
+        if let Some(p) = prev_num
+            && n != p
+        {
+            if !current_indices.is_empty() {
+                group_indices.push(current_indices.clone());
             }
+            current_indices.clear();
         }
         current_indices.push(idx);
         prev_num = Some(n);
