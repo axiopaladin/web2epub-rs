@@ -2,7 +2,11 @@
 name = "web2epub-cli"
 version = "0.1.0"
 edition = "2024"
-description = "CLI for web2epub-rs: download a RoyalRoad novel and assemble an EPUB"
+description = "CLI for web2epub-rs: download webnovels and assemble as EPUBs"
+
+[[bin]]
+name = "web2epub"
+path = "src/main.rs"
 
 [dependencies]
 scraper = "0.24"
